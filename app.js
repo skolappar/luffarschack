@@ -173,17 +173,22 @@ function kottenMove() {
   const wins = [];
   for (const i of empty) { b[i] = 'kotten'; if (winner(b)) wins.push(i); b[i] = ''; }
   if (wins.length && state.stars >= 3 && Math.random() < 0.45) return wins[0];
+  /* innan dess vinner Kotten inte av en slump heller: rutor som skulle ge henne
+     tre i rad hoppas över så länge det finns andra */
+  const snäll = (i) => state.stars >= 3 || wins.indexOf(i) < 0 || wins.length === empty.length;
 
   // 2. stoppar barnet? oftast, men inte varje gång
   const blocks = [];
   for (const i of empty) { b[i] = 'child'; if (winner(b)) blocks.push(i); b[i] = ''; }
-  if (blocks.length && Math.random() < 0.75) return blocks[0];
+  const block = blocks.filter(snäll);
+  if (block.length && Math.random() < 0.75) return block[0];
 
   // 3. mitten, sedan hörn, sedan slump
-  if (b[4] === '') return 4;
-  const corners = [0, 2, 6, 8].filter(i => b[i] === '');
+  if (b[4] === '' && snäll(4)) return 4;
+  const corners = [0, 2, 6, 8].filter(i => b[i] === '' && snäll(i));
   if (corners.length && Math.random() < 0.7) return corners[Math.floor(Math.random() * corners.length)];
-  return empty[Math.floor(Math.random() * empty.length)];
+  const fria = empty.filter(snäll);
+  return fria[Math.floor(Math.random() * fria.length)];
 }
 
 function place(i, who) {
@@ -201,10 +206,13 @@ function childTurn(i) {
   if (w) return finish(w);
   if (!emptyCells(state.board).length) return draw();
   state.locked = true; state.turn = 'kotten'; state.msg = 'Kottens tur';
-  setTimeout(kottenTurn, 620);
+  /* en ny omgång (IGEN) under Kottens betänketid avbryter draget */
+  kottenTimer = setTimeout(kottenTurn, 620);
 }
 
+let kottenTimer = 0, msgTimer = 0;
 function kottenTurn() {
+  kottenTimer = 0;
   const i = kottenMove();
   if (i < 0) { state.locked = false; return; }
   place(i, 'kotten'); sfx.kotten();
@@ -232,7 +240,7 @@ function finish(w) {
     sfx.kotten();
     say('Oj, jag fick tre i rad. Spela igen!');
   }
-  setTimeout(() => { state.msg = 'Tryck på den gröna knappen'; }, 2100);
+  msgTimer = setTimeout(() => { msgTimer = 0; state.msg = 'Tryck på den gröna knappen'; }, 2100);
 }
 
 function draw() { // oavgjort — ingen förlust
@@ -255,6 +263,7 @@ function burst() {
 }
 
 function newRound() {
+  clearTimeout(kottenTimer); clearTimeout(msgTimer); kottenTimer = msgTimer = 0;
   skolStart();
   state.board = new Array(9).fill('');
   state.win = null; state.pop = []; state.locked = false; state.turn = 'child';
